@@ -1,41 +1,35 @@
-# Genius Brain: reasoning gear router
+# Genius Brain: Reasoning Gear Router (DualBrain / StackAlign)
 
-Advisory `low / high / max` reasoning-gear router for the DualBrain / StackAlign pipeline.
-Brain-C asks the router for a gear before dispatching to Brain-L / StackAlign agents; every
-decision lands in a SHA-256 hash-chained provenance log.
-
-## Layout
-- `domain/` pure logic: models, `select_gear` / `escalate` policy, sensitivity map
-- `ports/` interfaces: `ModelProvider`, `KnowledgeMemory`, `ProvenanceSink`
-- `adapters/` STUBs (provider, memory layer, Brain-C, StackAlign agent) + JSONL sink
-- `infra/` canonical JSON + hashing, redaction, provenance chain
-- `router.py` `GearRouter` service; `demo.py` end-to-end cycle
+Advisory routing layer that picks a reasoning gear (low/high/max) per task, records
+hash-chained provenance (SHA-256 over canonical JSON), and adapts on retry.
+Layout: `domain/` (pure) · `ports/` (interfaces) · `adapters/` (stubs/impls) · `infra/` (hashing, redaction) · `app/` (escalation, sensitivity map, ledger, orchestrator).
 
 ## Run
-```
-make install      # pip install -e ".[dev]"
-make test         # pytest -q (no network)
-make lint         # ruff
-make typecheck    # mypy --strict
-make demo         # Brain-C -> router -> agent -> retry, prints provenance chain
-```
+    make install      # pip install -e ".[dev]"
+    make test         # pytest
+    make lint         # ruff
+    make typecheck    # mypy --strict
+    make demo         # Brain-C -> router -> agent -> retry; prints the provenance chain
 
 ## Behavior
-- **Selection:** security-sensitive -> max; else sensitivity-map prediction; else complexity heuristic.
-- **Retry:** compile/syntax failure -> lower gear; security gate flag -> max; test failure -> raise; timeout -> lower; halt to Brain-C after 3 attempts.
-- **Sensitivity map:** paired low/max runs give mean quality gain per (kind, complexity bucket); predicts a gear once >=3 pairs exist.
-- **Provenance:** events `route_advice`, `outcome`, `gear_change`, `retry_halt`, `sensitivity_update`, plus Brain-C's own `brain_c_approval`. Payloads are redacted before hashing; prompts are stored only as SHA-256.
+- Routing (`route_task`): high-risk classes -> max; sensitivity delta >=0.30 -> max, >=0.15 -> high, <0.05 -> low; tight budget handling per M2 (flags `budget_risk`); default high.
+- Escalation (`escalate`): compile/syntax -> low; test failure -> at least high; security flag -> max (halt if already max); timeout/length -> low + `budget_risk`; cap 3.
+- Provenance events: `route_advice`, `attempt_outcome`, `gear_change`, `retry_halt`, `task_summary`, `sensitivity_update`; approval (`brain_c_approval`) is written by Brain-C only.
 
 ## Assumptions
-See `ASSUMPTIONS.md` (Minico M2 gear semantics; effort = token budget + sampling hint; security policy authoritative, router advisory).
+See `ASSUMPTIONS.md` (includes the list of changes made to the original spec code).
 
 ## LIMITATIONS / NEGATIVE INFO
-- **No real model, microVM, or 5-Senses integration.** Everything external is a STUB; the demo's gate failures are scripted, not observed.
-- **The router never executes model output.** It also cannot verify that a gate result is true; it trusts what Brain-C reports.
-- **Gear budgets and thresholds are untuned guesses.** Nothing here shows that max beats low on your workloads; the sensitivity map exists to measure that, and its predictions need real paired runs.
-- **The sensitivity map is coarse:** 3 complexity buckets, per-kind only, no confidence intervals, no drift handling. Quality scores are only as good as the evaluator.
-- **Escalation rows beyond the two specified are my choices** (see ASSUMPTIONS.md). "Lower gear on compile failure" assumes shallow errors; deep type/logic errors may need the opposite.
-- **Hash chain is tamper-evident, not tamper-proof.** Someone who rewrites the whole chain can forge it; anchor `head` externally (e.g. a timestamping service) for stronger guarantees. Compatibility with the existing StackAlign fingerprint format is assumed, not tested.
-- **Redaction is pattern-based.** It catches the required key names and `key=value` text, not free-form secrets (e.g. a bare `sk-...` string in prose). The token-count allowlist is explicit; new count-style field names must be added.
-- **Single-process, in-memory, not thread-safe.** No locking on the log or map.
-- **Tooling not run in my sandbox:** `pytest`, `ruff` and `mypy` were unavailable offline. The 43 tests were run through a minimal shim and passed; run `make test lint typecheck` on your machine to confirm.
+- Not validated against a real DualBrain codebase; ports are proposals. "reimagined-fiesta" yielded nothing usable.
+- All external pieces are STUBs: model providers, StackAlign gates, 5-Senses memory, Brain-C. Demo failures are scripted, not observed.
+- The router cannot fix small-model factuality; verification still required. Gear is not an accuracy guarantee: M2's max gear scored only +0.4 over high, so escalation has diminishing returns (hence the cap of 3).
+- High effort can underperform low under tight budgets (2k-token trap); the router flags `budget_risk` but cannot add tokens.
+- Tool-use reliability is not addressed. No independent risk classifier: if Brain-C misstates `risk_class`, the router inherits it.
+- Gear budgets, delta thresholds and escalation rows beyond the two specified are untuned choices.
+- Sensitivity map is coarse (exact feature-key match, no confidence intervals, no drift handling); quality depends on the evaluator.
+- Only the routing decision is deterministic; remote sampling is not.
+- Hash chain is tamper-evident, not tamper-proof: a full rewrite is undetectable without external anchoring. StackAlign fingerprint compatibility is assumed.
+- Redaction is best-effort regex (key names and `key=value` text), not a guarantee; model output and goal text are never logged, but `extra` fields supplied by callers are only pattern-redacted.
+- Not thread-safe; local Makefile only, no CI.
+- Do not bundle Minico weights; the license is unverified. Benchmark numbers in the source post are self-reported with caveats.
+- pytest, ruff and mypy were unavailable offline in my sandbox: the 44 tests passed through a minimal pytest stand-in. Run `make test lint typecheck` locally to confirm.

@@ -4,32 +4,29 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "genius-brain"
-version = "0.1.0"
-description = "Advisory reasoning-gear router (low/high/max) with SHA-256 hash-chained provenance"
+version = "0.2.0"
+description = "Reasoning gear router for DualBrain / StackAlign"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = []  # stdlib only; pydantic from the original spec was never used
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5", "mypy>=1.10"]
+dev = ["pytest>=8", "ruff>=0.4", "mypy>=1.10"]
 
 [tool.setuptools.packages.find]
-where = ["src"]
-
-[tool.setuptools.package-data]
-genius_brain = ["py.typed"]
-
-[tool.pytest.ini_options]
-pythonpath = ["src"]
-testpaths = ["tests"]
+include = ["genius_brain*"]
 
 [tool.ruff]
 line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "BLE"]  # BLE001 forbids bare/blind except
+select = ["E", "F", "I", "B", "UP", "BLE"]
 
 [tool.mypy]
 strict = true
 python_version = "3.11"
-mypy_path = "src"
+
+[tool.pytest.ini_options]
+addopts = "-q"
+pythonpath = ["."]
+testpaths = ["tests"]

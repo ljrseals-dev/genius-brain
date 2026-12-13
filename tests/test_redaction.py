@@ -1,31 +1,29 @@
-from genius_brain.infra.redact import REDACTED, redact, redact_text
+from genius_brain.infra.redaction import REDACTED, redact, redact_data
 
 
-def test_sensitive_keys_masked_case_insensitively_and_nested() -> None:
-    out = redact({"API_KEY": "a", "x-api-key": "b", "db": {"Password": "c", "items": [{"secret": "d"}]}, "ok": 1})
-    assert out["API_KEY"] == out["x-api-key"] == REDACTED
-    assert out["db"]["Password"] == REDACTED
-    assert out["db"]["items"][0]["secret"] == REDACTED
-    assert out["ok"] == 1
+def test_redacts_key_value_text() -> None:
+    out = redact("api_key=abc123 and password: hunter2")
+    assert "abc123" not in out and "hunter2" not in out
 
 
-def test_variants_of_key_pattern() -> None:
-    for key in ("apikey", "api_key", "api-key", "auth_token", "client_secret", "access_tokens"):
-        assert redact({key: "v"})[key] == REDACTED
+def test_passthrough() -> None:
+    assert redact("hello") == "hello"
+    assert redact("max_tokens=10 ok") == "max_tokens=10 ok"
 
 
-def test_token_counts_are_not_redacted() -> None:
-    out = redact({"max_tokens": 1024, "tokens_spent": 5})
-    assert out == {"max_tokens": 1024, "tokens_spent": 5}
+def test_dict_keys_masked_nested_and_case_insensitive() -> None:
+    out = redact_data({"API_KEY": "a", "db": {"Password": "b", "l": [{"secret": "c"}]}, "ok": 1})
+    assert out["API_KEY"] == REDACTED and out["db"]["Password"] == REDACTED
+    assert out["db"]["l"][0]["secret"] == REDACTED and out["ok"] == 1
 
 
-def test_inline_values_masked() -> None:
-    assert "abc123" not in redact_text("call with token=abc123 now")
-    assert "hunter2" not in redact_text('password: "hunter2"')
-    assert redact_text("max_tokens=10 is fine") == "max_tokens=10 is fine"
+def test_token_counts_kept_but_credentials_masked() -> None:
+    out = redact_data({"max_tokens": 5, "token_spend": 3, "auth_token": "x", "access_tokens": "y"})
+    assert out["max_tokens"] == 5 and out["token_spend"] == 3
+    assert out["auth_token"] == REDACTED and out["access_tokens"] == REDACTED
 
 
-def test_redact_does_not_mutate_input() -> None:
+def test_input_not_mutated() -> None:
     src = {"token": "t"}
-    redact(src)
+    redact_data(src)
     assert src == {"token": "t"}

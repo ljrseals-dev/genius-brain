@@ -1,4 +1,4 @@
-"""Port: 5-Senses Knowledge & Memory layer (persistence for router state)."""
+"""Port: 5-Senses Knowledge & Memory layer (persists the sensitivity map)."""
 
 from __future__ import annotations
 

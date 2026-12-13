@@ -1,5 +1,3 @@
-"""Canonical JSON + SHA-256 (sorted keys, no whitespace, UTF-8, no NaN)."""
-
 from __future__ import annotations
 
 import hashlib
@@ -25,9 +23,5 @@ def canonical_json(obj: Any) -> str:
     )
 
 
-def sha256_hex(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def fingerprint(obj: Any) -> str:
-    return sha256_hex(canonical_json(obj))
+def sha256_of(obj: Any) -> str:
+    return hashlib.sha256(canonical_json(obj).encode("utf-8")).hexdigest()
